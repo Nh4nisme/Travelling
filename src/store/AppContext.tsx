@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
 import { defaultSearch, defaultFilters } from '@/store/defaults';
 import type { SearchState, FilterState, Booking, User } from '@/store/types';
 import { authService } from '@/services/authService';
@@ -147,9 +147,53 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  return (
-    <C.Provider value={{ user, loggedIn: !!user, authReady, signIn, signUp, signOut, updateUser, favs, toggleFav, search, setSearch, filters, setFilters, bookings, bookingsLoading, bookingsError, refreshBookings, upsertBooking, listings, listingsLoading, listingsError, refreshListings }}>
-      {children}
-    </C.Provider>
+  const contextValue = useMemo<Ctx>(
+    () => ({
+      user,
+      loggedIn: !!user,
+      authReady,
+      signIn,
+      signUp,
+      signOut,
+      updateUser,
+      favs,
+      toggleFav,
+      search,
+      setSearch,
+      filters,
+      setFilters,
+      bookings,
+      bookingsLoading,
+      bookingsError,
+      refreshBookings,
+      upsertBooking,
+      listings,
+      listingsLoading,
+      listingsError,
+      refreshListings,
+    }),
+    [
+      user,
+      authReady,
+      signIn,
+      signUp,
+      signOut,
+      updateUser,
+      favs,
+      toggleFav,
+      search,
+      filters,
+      bookings,
+      bookingsLoading,
+      bookingsError,
+      refreshBookings,
+      upsertBooking,
+      listings,
+      listingsLoading,
+      listingsError,
+      refreshListings,
+    ],
   );
+
+  return <C.Provider value={contextValue}>{children}</C.Provider>;
 }
