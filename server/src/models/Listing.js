@@ -41,4 +41,7 @@ const listingSchema = new mongoose.Schema(
   { timestamps: true, versionKey: false },
 );
 
+listingSchema.index({ region: 1, category: 1, price: 1 });
+listingSchema.index({ type: 1, price: 1 });
+
 module.exports = mongoose.model('Listing', listingSchema);

@@ -25,12 +25,13 @@ router.get('/conversations', auth, async (req, res) => {
     })
       .populate('host', 'name email phone')
       .populate('renter', 'name email phone')
-      .sort({ lastMessageTime: -1 });
+      .sort({ lastMessageTime: -1 })
+      .lean();
 
     const formatted = conversations.map((c) => {
-      const isHost = c.host && c.host._id.equals(userId);
+      const isHost = Boolean(c.host && String(c.host._id) === String(userId));
       const partner = isHost ? c.renter : c.host;
-      const isUnread = Array.isArray(c.unreadBy) && c.unreadBy.some((uid) => uid.equals(userId));
+      const isUnread = Array.isArray(c.unreadBy) && c.unreadBy.some((uid) => String(uid) === String(userId));
 
       return {
         id: c._id.toString(),
@@ -72,32 +73,37 @@ router.get('/conversations/:id/messages', auth, async (req, res) => {
 
     const conversation = await Conversation.findById(convId)
       .populate('host', 'name')
-      .populate('renter', 'name');
+      .populate('renter', 'name')
+      .lean();
 
     if (!conversation) {
       return res.status(404).json({ message: 'Hội thoại không tồn tại' });
     }
 
     const isMember =
-      conversation.host._id.equals(userId) || conversation.renter._id.equals(userId);
+      String(conversation.host?._id) === String(userId) || String(conversation.renter?._id) === String(userId);
     if (!isMember) {
       return res.status(403).json({ message: 'Bạn không có quyền xem hội thoại này' });
     }
 
-    // Đánh dấu đã đọc cho user hiện tại
-    if (conversation.unreadBy && conversation.unreadBy.some((uid) => uid.equals(userId))) {
-      conversation.unreadBy = conversation.unreadBy.filter((uid) => !uid.equals(userId));
-      await conversation.save();
+    // Đánh dấu đã đọc nguyên tử cho user hiện tại
+    if (Array.isArray(conversation.unreadBy) && conversation.unreadBy.some((uid) => String(uid) === String(userId))) {
+      await Conversation.updateOne({ _id: convId }, { $pull: { unreadBy: userId } });
     }
+
+    const parsedLimit = Number.parseInt(String(req.query.limit ?? '100'), 10);
+    const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 200) : 100;
 
     const messages = await Message.find({ conversation: convId })
       .sort({ createdAt: 1 })
-      .populate('sender', 'name');
+      .limit(limit)
+      .populate('sender', 'name')
+      .lean();
 
-    const isHost = conversation.host._id.equals(userId);
+    const isHost = String(conversation.host?._id) === String(userId);
 
     const formattedMessages = messages.map((m) => {
-      const isSelf = m.sender && m.sender._id.equals(userId);
+      const isSelf = Boolean(m.sender && String(m.sender._id) === String(userId));
       return {
         id: m._id.toString(),
         sender: isSelf ? (isHost ? 'host' : 'renter') : isHost ? 'renter' : 'host',
@@ -105,7 +111,7 @@ router.get('/conversations/:id/messages', auth, async (req, res) => {
         text: m.text,
         image: m.image,
         time: formatTime(m.createdAt),
-        timestamp: m.createdAt.getTime(),
+        timestamp: new Date(m.createdAt).getTime(),
       };
     });
 
@@ -175,15 +181,13 @@ router.post('/conversations/:id/messages', auth, async (req, res) => {
       timestamp: message.createdAt.getTime(),
     };
 
-    // Bắn sự kiện realtime qua Socket.io
+    // Bắn sự kiện realtime qua Socket.io theo đúng phòng hội thoại và phòng cá nhân user:<id>
     const io = req.app.get('io');
     if (io) {
-      // 1. Gửi tin nhắn tức thì vào phòng chat (room)
-      io.to(convId).emit('message:received', messagePayload);
-      // Global broadcast: đảm bảo thiết bị vật lý nhận được realtime dù chưa join room
-      io.emit('message:received', messagePayload);
-      // 2. Cập nhật preview tin nhắn cuối cùng trên màn hình danh sách Inbox
-      io.emit('conversation:updated', {
+      const otherRoom = `user:${otherUserId.toString()}`;
+      const selfRoom = `user:${userId.toString()}`;
+      io.to(convId).to(otherRoom).to(selfRoom).emit('message:received', messagePayload);
+      io.to(otherRoom).to(selfRoom).emit('conversation:updated', {
         id: convId,
         lastMessage: conversation.lastMessage,
         lastMessageTime: formattedTime,

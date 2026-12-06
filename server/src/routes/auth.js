@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
@@ -7,6 +8,13 @@ const { sendOtpEmail } = require('../services/emailService');
 
 const router = express.Router();
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function timingSafeEqualString(a, b) {
+  const bufA = Buffer.from(String(a), 'utf8');
+  const bufB = Buffer.from(String(b), 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 const sign = (user) =>
   jwt.sign({ sub: user._id.toString() }, process.env.JWT_SECRET, {
@@ -22,7 +30,7 @@ router.post('/check-email', async (req, res) => {
     }
 
     const normalized = String(email).toLowerCase().trim();
-    const exists = await User.findOne({ email: normalized });
+    const exists = await User.exists({ email: normalized });
 
     if (exists) {
       return res.status(200).json({
@@ -49,7 +57,7 @@ router.post('/send-otp', async (req, res) => {
     const normalized = String(email).toLowerCase().trim();
 
     // Luồng ngoại lệ 3a: Kiểm tra email đã đăng ký chưa
-    const exists = await User.findOne({ email: normalized });
+    const exists = await User.exists({ email: normalized });
     if (exists) {
       return res.status(409).json({
         message: 'Email này đã được đăng ký. Vui lòng chuyển sang Đăng nhập.',
@@ -68,8 +76,8 @@ router.post('/send-otp', async (req, res) => {
       });
     }
 
-    // Luồng 5: Sinh mã OTP 6 số ngẫu nhiên
-    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+    // Luồng 5: Sinh mã OTP 6 số ngẫu nhiên (CSPRNG)
+    const otpCode = crypto.randomInt(100000, 1000000).toString();
     const expiresAt = new Date(Date.now() + 3 * 60 * 1000); // Hết hạn sau 3 phút
 
     await Otp.findOneAndUpdate(
@@ -136,7 +144,7 @@ router.post('/verify-otp', async (req, res) => {
     }
 
     // Luồng ngoại lệ 5a: OTP không chính xác
-    if (otpRecord.otp !== String(otp).trim()) {
+    if (!timingSafeEqualString(otpRecord.otp, String(otp).trim())) {
       otpRecord.attempts = (otpRecord.attempts || 0) + 1;
 
       // Luồng 5c: Sai quá 5 lần -> Tạm khóa 10 phút
@@ -202,7 +210,7 @@ router.post('/register', async (req, res) => {
       }
     }
 
-    const exists = await User.findOne({ email: normalized });
+    const exists = await User.exists({ email: normalized });
     if (exists) return res.status(409).json({ message: 'Email này đã được đăng ký' });
 
     const user = await User.create({ name: String(name).trim(), email: normalized, password, phone });
