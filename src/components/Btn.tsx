@@ -30,19 +30,23 @@ export const Btn = ({
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      style={[
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled: !!disabled }}
+      style={({ pressed }) => [
         {
           backgroundColor: bg,
           borderWidth: outline ? 1 : 0,
           borderColor: borderCol,
           borderRadius: 10,
+          minHeight: 44,
           paddingVertical: 14,
           paddingHorizontal: 18,
           alignItems: 'center',
           justifyContent: 'center',
           flexDirection: 'row',
           gap: 8,
-          opacity: disabled ? 0.5 : 1,
+          opacity: disabled ? 0.5 : pressed ? 0.85 : 1,
         },
         style,
       ]}
