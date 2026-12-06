@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
-import { View, Text, Pressable, FlatList } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { View, Text, Pressable, FlatList, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Screen, ListingCard } from '@/components';
+import { Screen } from '@/components/Screen';
+import { ListingCard } from '@/components/ListingCard';
 import { S } from '@/constants/theme';
 import { ListingState } from '@/features/listing/components/shared';
 import { useApp } from '@/store/AppContext';
@@ -26,11 +27,21 @@ export function HomeScreen({ navigation }: any) {
     [listings]
   );
   const activeCategory = categories.includes(cat) ? cat : categories[0];
-  const data = listings.filter((listing) => listing.category === activeCategory);
+  const data = useMemo(
+    () => listings.filter((listing) => listing.category === activeCategory),
+    [listings, activeCategory]
+  );
 
-  const getCategoryLabel = (name: string) => {
-    return (t.home.categories as Record<string, string>)[name] ?? name;
-  };
+  const getCategoryLabel = useCallback(
+    (name: string) => (t.home.categories as Record<string, string>)[name] ?? name,
+    [t]
+  );
+
+  const keyExtractor = useCallback((l: Listing) => l.id, []);
+  const renderItem = useCallback(
+    ({ item }: { item: Listing }) => <ListingCard l={item} />,
+    []
+  );
 
   return (
     <Screen>
@@ -45,6 +56,8 @@ export function HomeScreen({ navigation }: any) {
       >
         <Pressable
           onPress={() => navigation.navigate('SearchModal')}
+          accessibilityRole="button"
+          accessibilityLabel={t.home.whereToStay}
           style={[
             S.row,
             {
@@ -65,10 +78,14 @@ export function HomeScreen({ navigation }: any) {
         <View style={[S.between, { marginTop: 10 }]}>
           {categories.map((n) => {
             const isActive = activeCategory === n;
+            const categoryLabel = getCategoryLabel(n);
             return (
               <Pressable
                 key={n}
                 onPress={() => setCat(n)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: isActive }}
+                accessibilityLabel={categoryLabel}
                 style={{
                   flex: 1,
                   alignItems: 'center',
@@ -90,7 +107,7 @@ export function HomeScreen({ navigation }: any) {
                     marginTop: 4,
                   }}
                 >
-                  {getCategoryLabel(n)}
+                  {categoryLabel}
                 </Text>
               </Pressable>
             );
@@ -100,9 +117,21 @@ export function HomeScreen({ navigation }: any) {
 
       <FlatList
         data={data}
-        keyExtractor={(l) => l.id}
+        keyExtractor={keyExtractor}
         contentContainerStyle={{ padding: 16 }}
-        renderItem={({ item }) => <ListingCard l={item} />}
+        renderItem={renderItem}
+        initialNumToRender={6}
+        maxToRenderPerBatch={6}
+        windowSize={5}
+        removeClippedSubviews
+        refreshControl={
+          <RefreshControl
+            refreshing={listingsLoading && listings.length > 0}
+            onRefresh={() => void refreshListings()}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
         ListEmptyComponent={
           listingsLoading || listingsError ? (
             <ListingState

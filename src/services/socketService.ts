@@ -1,9 +1,24 @@
 import { io, Socket } from 'socket.io-client';
 import { ENV } from '@/config/env';
+import { tokenStorage } from '@/services/tokenStorage';
 
 let socket: Socket | null = null;
 let currentConversationId: string | null = null;
 let lastWarnTime = 0;
+
+function syncSocketToken(target: Socket) {
+  void tokenStorage.get().then((token) => {
+    if (!token || socket !== target) return;
+    const prevToken = (target.auth as { token?: string } | undefined)?.token;
+    if (prevToken === token) return;
+    target.auth = { token };
+    if (target.connected) {
+      target.disconnect().connect();
+    } else {
+      target.connect();
+    }
+  });
+}
 
 export const socketService = {
   // Kết nối đến server socket
@@ -20,6 +35,9 @@ export const socketService = {
         timeout: 10000,
       });
 
+      const created = socket;
+      syncSocketToken(created);
+
       socket.on('connect', () => {
         // Tự động tham gia lại phòng chat nếu đang mở màn hình hội thoại
         if (currentConversationId && socket?.connected) {
@@ -34,8 +52,11 @@ export const socketService = {
           lastWarnTime = now;
         }
       });
-    } else if (!socket.connected) {
-      socket.connect();
+    } else {
+      syncSocketToken(socket);
+      if (!socket.connected) {
+        socket.connect();
+      }
     }
     return socket;
   },

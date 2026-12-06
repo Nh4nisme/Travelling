@@ -1,7 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, Pressable, FlatList } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Screen, Btn, Check, ListingCard } from '@/components';
+import { Screen } from '@/components/Screen';
+import { Btn } from '@/components/Btn';
+import { Check } from '@/components/Check';
+import { ListingCard } from '@/components/ListingCard';
 import { S } from '@/constants/theme';
 import { fmt } from '@/utils/date';
 import { listingService } from '@/services/listingService';
@@ -23,11 +26,11 @@ export function ResultsScreen({ navigation }: any) {
   const [retry, setRetry] = useState(0);
 
   // BR06: Tính số đêm từ search dates để hiển thị tổng giá
-  const calculateNights = (): number => {
+  const estimatedNights = useMemo(() => {
     if (!search.start || !search.end) return 1;
     const diff = search.end.getTime() - search.start.getTime();
     return Math.max(1, Math.ceil(diff / (1000 * 60 * 60 * 24)));
-  };
+  }, [search.start, search.end]);
 
   const types = filters.types.join(',');
   const facilities = filters.facilities.join(',');
@@ -60,6 +63,52 @@ export function ResultsScreen({ navigation }: any) {
   const guestText = `${g || 1} ${g > 1 ? t.search.guests : t.search.guest}`;
   const label = `${destination}, ${time}, ${guestText}`;
 
+  const keyExtractor = useCallback((l: Listing) => l.id, []);
+
+  const listHeader = useMemo(
+    () => (
+      <View
+        style={[
+          S.between,
+          {
+            backgroundColor: colors.card,
+            borderColor: colors.border,
+            borderWidth: 1,
+            borderRadius: 12,
+            padding: 14,
+            marginBottom: 16,
+          },
+        ]}
+      >
+        <View style={{ flex: 1, marginRight: 12 }}>
+          <Text style={{ fontWeight: '700', color: colors.text, fontSize: 15 }}>
+            {t.search.presentTotal}
+          </Text>
+          <Text style={{ fontSize: 13, marginTop: 4, color: colors.muted }}>
+            {t.search.allInclusive}
+          </Text>
+        </View>
+        <Check
+          on={filters.total}
+          onPress={() => setFilters({ ...filters, total: !filters.total })}
+        />
+      </View>
+    ),
+    [colors.border, colors.card, colors.muted, colors.text, filters, setFilters, t.search.allInclusive, t.search.presentTotal]
+  );
+
+  const renderItem = useCallback(
+    ({ item }: { item: Listing }) => (
+      <ListingCard
+        l={item}
+        sub="bed"
+        showTotal={filters.total}
+        estimatedNights={estimatedNights}
+      />
+    ),
+    [filters.total, estimatedNights]
+  );
+
   return (
     <Screen>
       {/* Top search summary bar */}
@@ -78,51 +127,43 @@ export function ResultsScreen({ navigation }: any) {
           },
         ]}
       >
-        <Pressable onPress={() => navigation.goBack()} hitSlop={10}>
+        <Pressable
+          onPress={() => navigation.goBack()}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
           <Ionicons name="chevron-back" size={20} color={colors.text} />
         </Pressable>
-        <Pressable style={{ flex: 1 }} onPress={() => navigation.navigate('SearchModal')}>
+        <Pressable
+          style={{ flex: 1 }}
+          onPress={() => navigation.navigate('SearchModal')}
+          accessibilityRole="button"
+          accessibilityLabel={`Edit search: ${label}`}
+        >
           <Text numberOfLines={1} style={{ color: colors.text, fontWeight: '500' }}>
             {label}
           </Text>
         </Pressable>
-        <Pressable onPress={() => navigation.navigate('Filters')} hitSlop={10}>
+        <Pressable
+          onPress={() => navigation.navigate('Filters')}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel="Open filters"
+        >
           <Ionicons name="options-outline" size={22} color={colors.primary} />
         </Pressable>
       </View>
 
       <FlatList
         data={data}
-        keyExtractor={(l) => l.id}
+        keyExtractor={keyExtractor}
         contentContainerStyle={{ padding: 16 }}
-        ListHeaderComponent={
-          <View
-            style={[
-              S.between,
-              {
-                backgroundColor: colors.card,
-                borderColor: colors.border,
-                borderWidth: 1,
-                borderRadius: 12,
-                padding: 14,
-                marginBottom: 16,
-              },
-            ]}
-          >
-            <View>
-              <Text style={{ fontWeight: '700', color: colors.text, fontSize: 15 }}>
-                {t.search.presentTotal}
-              </Text>
-              <Text style={{ fontSize: 13, marginTop: 4, color: colors.muted }}>
-                {t.search.allInclusive}
-              </Text>
-            </View>
-            <Check
-              on={filters.total}
-              onPress={() => setFilters({ ...filters, total: !filters.total })}
-            />
-          </View>
-        }
+        initialNumToRender={6}
+        maxToRenderPerBatch={6}
+        windowSize={5}
+        removeClippedSubviews
+        ListHeaderComponent={listHeader}
         ListEmptyComponent={
           loading || error ? (
             <ListingState loading={loading} error={error} onRetry={() => setRetry((value) => value + 1)} />
@@ -141,14 +182,7 @@ export function ResultsScreen({ navigation }: any) {
             </View>
           )
         }
-        renderItem={({ item }) => (
-          <ListingCard
-            l={item}
-            sub="bed"
-            showTotal={filters.total}
-            estimatedNights={calculateNights()}
-          />
-        )}
+        renderItem={renderItem}
       />
     </Screen>
   );

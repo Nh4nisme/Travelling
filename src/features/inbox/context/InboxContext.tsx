@@ -6,10 +6,6 @@ import { socketService } from '@/services/socketService';
 import { useApp } from '@/store/AppContext';
 import { notificationService } from '@/services/notificationService';
 import { aiAssistantService } from '@/services/aiAssistantService';
-import { listingService } from '@/services/listingService';
-import { bookingService } from '@/services/bookingService';
-import type { Listing } from '@/types/listing';
-import type { Booking } from '@/store/types';
 
 export interface InboxContextType {
   conversations: Conversation[];
@@ -47,12 +43,12 @@ export function useInbox() {
 const AI_ASSISTANT_ID = 'ai-assistant';
 
 export function InboxProvider({ children }: { children: React.ReactNode }) {
-  const { user } = useApp();
+  const { user, listings, bookings } = useApp();
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
   const [typingMap, setTypingMap] = useState<Record<string, boolean>>({});
-  const [aiContext, setAiContext] = useState<{ listings?: Listing[]; bookings?: Booking[] }>({});
+  const aiContext = useMemo(() => ({ listings, bookings }), [listings, bookings]);
 
   const conversationsRef = useRef(conversations);
   useEffect(() => {
@@ -126,25 +122,6 @@ export function InboxProvider({ children }: { children: React.ReactNode }) {
       isRefreshingRef.current = false;
     }
   }, [createAIAssistantConversation]);
-
-  // Load AI context (listings + bookings) khi mount
-  useEffect(() => {
-    const loadAIContext = async () => {
-      try {
-        const [listings, bookingsData] = await Promise.all([
-          listingService.getAll().catch(() => []),
-          bookingService.list().catch(() => ({ bookings: [] })),
-        ]);
-        setAiContext({
-          listings,
-          bookings: bookingsData.bookings || [],
-        });
-      } catch (err) {
-        console.warn('Failed to load AI context:', err);
-      }
-    };
-    void loadAIContext();
-  }, [user?.id]);
 
   useEffect(() => {
     void refreshConversations();
