@@ -26,6 +26,7 @@ function normalizeListingReviews(listing) {
 router.get('/', async (_req, res, next) => {
   try {
     const listings = await Listing.find().sort({ id: 1 }).lean();
+    res.set('Cache-Control', 'public, max-age=30');
     res.json(listings.map(({ _id, ...listing }) => normalizeListingReviews(listing)));
   } catch (error) {
     next(error);
@@ -183,9 +184,7 @@ router.post('/:id/reviews', auth, async (req, res, next) => {
       }
     }
 
-    // Import User model
-    const User = require('../models/User');
-    const user = await User.findById(userId);
+    const user = req.user?.name ? req.user : await require('../models/User').findById(userId);
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
@@ -246,9 +245,9 @@ router.post('/:id/reviews', auth, async (req, res, next) => {
 router.get('/:id/reviews', async (req, res, next) => {
   try {
     const listingId = req.params.id;
-    let listing = await Listing.findOne({ id: listingId });
+    let listing = await Listing.findOne({ id: listingId }).select('id rating reviews reviewItems').lean();
     if (!listing && mongoose.isValidObjectId(listingId)) {
-      listing = await Listing.findById(listingId);
+      listing = await Listing.findById(listingId).select('id rating reviews reviewItems').lean();
     }
     
     if (!listing) {

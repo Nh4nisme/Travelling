@@ -21,11 +21,29 @@ export const Header = ({ title, right }: { title?: string; right?: React.ReactNo
         },
       ]}
     >
-      <Pressable onPress={() => nav.goBack()} hitSlop={10}>
+      <Pressable
+        onPress={() => nav.goBack()}
+        hitSlop={10}
+        accessibilityRole="button"
+        accessibilityLabel="Go back"
+      >
         <Ionicons name="chevron-back" size={24} color={colors.text} />
       </Pressable>
-      <Text style={{ fontWeight: '700', color: colors.text, fontSize: 16 }}>{title}</Text>
-      <View style={{ width: 24 }}>{right}</View>
+      <Text
+        accessibilityRole="header"
+        numberOfLines={1}
+        style={{
+          flex: 1,
+          textAlign: 'center',
+          marginHorizontal: 8,
+          fontWeight: '700',
+          color: colors.text,
+          fontSize: 16,
+        }}
+      >
+        {title}
+      </Text>
+      <View style={{ minWidth: 24, alignItems: 'flex-end' }}>{right}</View>
     </View>
   );
 };

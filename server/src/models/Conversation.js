@@ -23,4 +23,7 @@ const conversationSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+conversationSchema.index({ host: 1, lastMessageTime: -1 });
+conversationSchema.index({ renter: 1, lastMessageTime: -1 });
+
 module.exports = mongoose.model('Conversation', conversationSchema);
